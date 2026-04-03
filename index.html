@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Suica履歴パーサー</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+<style>
+  .copyable {
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+  .copyable:hover {
+    background-color: var(--bs-warning-bg-subtle);
+  }
+  .copied {
+    background-color: var(--bs-success-bg-subtle) !important;
+  }
+</style>
+</head>
+<body class="bg-light py-4">
+  <div class="container">
+      <h1 class="mb-3">Suica 履歴パーサー</h1>
+  JR東日本 が提供する モバイルSuica の履歴を元に マネーフォワード ME で取り込みやすい形式にします
+
+  </div>
+    <div class="container">
+
+  <h2>使い方</h2>
+  <ol>
+    <li>PC で<a href="https://www.mobilesuica.com/" target="_blank"> モバイルSuica の会員ページ</a>にログインしてください</li>
+    <li>SF(電子マネー)利用履歴を開いてください</li>
+    <li>表をすべてコピーして下記のテキストエリアに貼り付けてください</li>
+    <li>解析をクリックしてください</li>
+  </ol>
+  </div>
+<div class="container" >
+
+
+  <div class="mb-3">
+    <label class="form-label text-muted small">履歴テキスト（タブ区切り）</label>
+    <textarea id="input" class="form-control font-monospace" rows="8"
+      placeholder="04/02&#9;入&#9;xxxx&#9;出&#9;xxxx&#9;\xxx&#9;-xxx&#10;04/02&#9;ｶｰﾄﾞ&#9;モバイル&#9;&#9;&#9;\xxxx&#9;+xxxx&#10;03/29&#9;物販&#9;&#9;&#9;&#9;\xxx&#9;-xxxx"></textarea>
+  </div>
+
+  <div class="d-flex gap-2 mb-4">
+    <button class="btn btn-primary" onclick="parse()">解析する</button>
+    <button class="btn btn-outline-secondary" onclick="clearAll()">クリア</button>
+  </div>
+
+  <div id="summary" class="mb-2 small text-muted"></div>
+  <div id="result"></div>
+</div>
+<div class="container" >
+  <h2>作成の経緯について</h2>
+<p>JR 東日本が提供するモバイル Suica は、たいへん便利なサービスです。Suica といえば、かつては物理的な IC カードとして提供されており、残高の確認や利用履歴の照会をするためには、駅構内に設置された券売機や多機能端末まで出向き、カードを差し込んで操作する必要がありました。しかし、モバイル Suica の登場により、こうした手間は大幅に削減されました。スマートフォンさえあれば、Web ブラウザから会員ページにアクセスするだけで、いつでもどこでも利用明細・入出金履歴をその場で確認することができます。さらに、専用アプリをインストールする必要もないため、「アプリを入れるのは気が引ける」という方にとっても、利用開始のハードルが低い点は特筆に値します。交通系 IC カードのサービスとしては、非常によく考えられた設計であると言えるでしょう。</p>
+<p>さて、家計管理のツールとして広く普及している、株式会社マネーフォワードが提供する「マネーフォワード ME」というサービスがあります。銀行口座やクレジットカード、各種ポイントサービスなど、複数の金融サービスを一元管理できるこのサービスは、モバイル Suica との連携機能も備えており、交通費をはじめとした Suica の利用履歴を自動的に家計簿へ取り込むことができました。</p>
+<p>交通費の管理は、家計簿をつける上で意外と手間のかかる項目です。毎日の通勤や外出のたびに発生する細かい出費を、手入力で記録し続けるのは現実的ではありません。その点、マネーフォワード ME とモバイル Suica の連携は、こうした煩雑さを一切排除してくれるものであり、家計管理を習慣化するうえで非常に重宝する機能でありました。筆者自身も、この連携機能を長らく活用しており、Suica の利用履歴が自動的に家計簿へ反映される体験は、一度慣れると手放しがたいものがあります。</p>
+<p>しかしながら、マネーフォワード ME によるモバイル Suica 連携の仕組みを仔細に観察すると、内部的には JR 東日本のモバイル Suica 会員向け Web ページに対してスクレイピングを行うことで実現しているものと見受けられます。すなわち、マネーフォワード ME はユーザーの認証情報を用いてモバイル Suica の会員ページに擬似的にログインし、表示された HTML を解析することで利用履歴を取得している、ということです。</p>
+<p>この方式には構造上の脆弱性があります。JR 東日本側が Web ページのデザインやログインの仕組みを変更した場合、マネーフォワード ME はたちまち情報を取得できなくなります。スクレイピングによる連携は、連携先のサービスが公式に提供する API を用いたものではなく、いわば「画面の見た目」に依存したものです。そのため、連携先の仕様変更に対して本質的に脆弱であり、いつ壊れてもおかしくない、という性質を持っています。こうした方式で多くのサービスと連携しているマネーフォワード ME にとって、連携先のサービス仕様変更への追従は、常に付きまとう課題であるとも言えます。</p>
+<p>そして、その懸念が現実のものとなりました。JR 東日本はモバイル Suica のログイン認証基盤を「JRE ID」に統合するオプションを提供するようになりました。JRE ID とは、JR 東日本グループが提供する各種サービスを横断的に利用するための共通アカウント基盤であり、モバイル Suica をはじめ、えきねっとなどのサービスをひとつのアカウントで管理できるようになるものです。加えて、パスキーをはじめとした現代的な認証方式にも対応しており、従来のパスワードによるログインと比較してセキュリティが大幅に向上します。認証基盤の統合とパスキー対応は、セキュリティの観点からは疑いなく望ましい変更であり、JR 東日本の判断は正しいものと言えるでしょう。</p>
+<p>この JRE ID への統合は任意であり、統合するかどうかはユーザーの判断に委ねられています。したがって、すべてのモバイル Suica ユーザーが影響を受けているわけではありません。従来のログイン方式をそのまま使い続けているユーザーにとっては、マネーフォワード ME との連携は引き続き機能しているものと考えられます。</p>
+<p>問題が生じるのは、JRE ID への統合を行ったユーザーです。統合を行った結果として、マネーフォワード ME はモバイル Suica へのログインができなくなり、履歴の自動取得が機能しなくなってしまいました。JRE ID への統合により、ログインの入口や認証の手順が変わったことで、従来のスクレイピング方式が通用しなくなったものと考えられます。セキュリティ向上を期待して、あるいは利便性の向上を見込んで JRE ID への統合を選んだユーザーが、皮肉にも不便を被るという構図になってしまっています。</p>
+<p>さらに深刻なのは、一度 JRE ID にモバイル Suica を紐づけてしまうと、その紐づけを解除する手段が現時点では存在しないという点です。解除するためにはモバイル Suica を退会するほかなく、退会してしまえば当然ながら Suica 自体が使えなくなります。これは現実的な選択肢とは言えません。「マネーフォワード ME との連携を復活させたい」という理由だけのために、日常的に使用している Suica を退会するというのは、あまりにも代償が大きすぎます。</p>
+<p>JR 東日本によるセキュリティ向上の施策が、一部ユーザーの利便性を損なうという、なんとも皮肉な状況が生まれてしまいました。JR 東日本の対応は技術的に正しく、マネーフォワード ME の連携方式が時代の変化に追いつけていなかった、というのが実態に近いとは思いますが、その煽りを受けるのは善意で統合を行ったユーザーであるという点は、率直に言って理不尽に感じます。</p>
+<p>こうした状況を受け、JRE ID 統合済みのユーザー向けの暫定的な処置として、本ツールを作成いたしました。モバイル Suica の Web 履歴画面からテキストをコピーし、本ツールに貼り付けることで、日付・利用内容・残高・入出金額を表形式に整理し、家計簿への転記や確認に使いやすい形式へと変換することができます。</p>
+<p>自動連携には遠く及ばないものの、手作業での転記と比較すれば、ある程度の手間を省くことができます。根本的な解決策ではありませんが、JR 東日本およびマネーフォワード双方の対応が完了し、連携機能が復旧するまでの間、本ツールがいくらかのお役に立てれば幸いです。</p>
+<h2>路線名の表示について</h2>
+<p>マネーフォワードMEが提供するICカードリーダーにおける利用履歴では、駅名に対して路線名が併記される形式で表示されていました。例えば、「鳩ヶ谷」という駅であれば「鳩ヶ谷（埼玉高速鉄道線）」といった具合です。路線名が併記されることで、同名の駅が複数路線に存在する場合であっても、どの路線を利用したのかが明確に判別できるようになっており、利用履歴としての可読性が高いものでありました。</p>
+<p>しかし、本ツールではこの路線名の表示を再現することができません。</p>
+<p>理由は単純で、本ツールは日本全国の駅名と路線名の対応データを内蔵していないためです。ICカードリーダーでは、内部的に保有する運賃計算用のデータをもとに路線名を表示しているものと考えられますが、これを本ツールで再現しようとするならば、JR 各社・大手私鉄・地下鉄・第三セクター・新交通システムを含む日本国内のすべての路線について、駅名と路線名の対応表を独自に整備する必要があります。</p>
+<p>さらに、日本の鉄道には「同一駅名が複数の異なる路線に存在する」というケースが数多くあります。例えば「新宿」という駅名だけでも、JR 各線・東京メトロ丸ノ内線・都営新宿線・都営大江戸線・小田急線・京王線など、複数の路線が存在します。このような場合、駅名だけを手がかりに路線を一意に特定することは原理的に困難であり、乗車駅と降車駅の組み合わせや運賃情報を照合するといった、より複雑な処理が必要になります。こうした対応を正確に行おうとすれば、相応の調査と実装コストが発生することは明らかです。</p>
+<p>本ツールの目的は、あくまでもマネーフォワード ME との暫定的な転記補助であり、路線名の表示がなくとも、日付・利用内容・残高・入出金額の確認という用途においては十分に機能します。乗降駅名そのものは表示されますので、ご自身の利用履歴を確認する分には、路線名がなくとも概ね支障はないものと考えます。この目的に照らして、路線名への対応は現時点では行わないことにしました。将来的に余裕ができれば対応を検討するかもしれませんが、現時点では約束できるものではありません。ご不便をおかけしますが、ご理解いただければ幸いです。</p>
+<h2>利用履歴データのプライバシーについて</h2>
+<p>Suica の利用履歴は、乗降駅や購買情報を含む、人によっては秘匿したい性質のデータです。本ツールに入力したデータが外部のサーバーに送信されるのではないか、と懸念される方もいらっしゃるかもしれません。</p>
+<p>結論から申し上げると、本ツールに入力されたデータが外部に送信されることはありません。本ツールは JavaScript のみで実装された静的な HTML ファイルであり、入力されたテキストの解析処理はすべてお手元のブラウザ上で完結します。サーバーとの通信は一切発生しない構造になっています。</p>
+<p>本ツールは HTML ファイル一枚で構成されており、ブラウザの「ページのソースを表示」機能などを使うことで、内部の実装を容易に確認することができます。</p>
+<h2>ソースコードについて</h2>
+<p><a href="https://github.com/MATTENN/Suica2mf-parser">GitHubにて公開しております。</a></p>
+</div>
+
+<script>
+let parsedRows = [];
+
+function parseAmount(str) {
+  if (!str) return null;
+  const n = parseInt(str.replace(/[\\,￥¥\s　]/g, ''));
+  return isNaN(n) ? null : n;
+}
+
+function normStr(s) {
+  if (!s) return '';
+  return s.replace(/ｶｰﾄﾞ/g, 'カード').replace(/[　\s]+$/, '').replace(/^[　\s]+/, '').trim();
+}
+
+function parseLines(text) {
+  const rows = [];
+  const year = new Date().getFullYear();
+  for (const line of text.trim().split('\n')) {
+    if (!line.trim()) continue;
+    const p = line.split('\t');
+    if (p.length < 6) continue;
+    const date = p[0].trim();
+    if (!/^\d{2}\/\d{2}/.test(date)) continue;
+    const type = normStr(p[1]);
+    const col2 = normStr(p[2]);
+    const col4 = normStr(p[4]);
+    const [m, d] = date.split('/');
+    const fDate = `${year}/${m.padStart(2,'0')}/${d.padStart(2,'0')}`;
+    let content = '', badge = '';
+    if (type === '入') {
+      content = `入 ${col2}　出 ${col4}`; badge = '乗車';
+    } else if (type === 'カード') {
+      content = `カード ${col2}`; badge = 'カード';
+    } else if (type === '物販') {
+      content = '物販'; badge = '物販';
+    } else if (type === '現金') {
+      content = '現金'; badge = '現金';
+    } else {
+      content = [type, col2].filter(Boolean).join(' '); badge = type;
+    }
+    rows.push({ date: fDate, content, badge, balance: parseAmount(p[5]), change: parseAmount(p[6]) });
+  }
+  return rows;
+}
+
+const BADGE_CLASS = {
+  '乗車':   'bg-secondary-subtle text-secondary-emphasis',
+  'カード': 'bg-primary-subtle text-primary-emphasis',
+  '現金':   'bg-success-subtle text-success-emphasis',
+  '物販':   'bg-warning-subtle text-warning-emphasis',
+};
+
+function copyText(el, text) {
+  navigator.clipboard.writeText(text).then(() => {
+    el.classList.add('copied');
+    setTimeout(() => el.classList.remove('copied'), 800);
+  });
+}
+
+function parse() {
+  parsedRows = parseLines(document.getElementById('input').value);
+  const result  = document.getElementById('result');
+  const summary = document.getElementById('summary');
+  const copyBtn = document.getElementById('copyBtn');
+
+  if (!parsedRows.length) {
+    result.innerHTML = '<p class="text-muted small">解析できるデータがありませんでした。</p>';
+    summary.textContent = '';
+    copyBtn.classList.add('d-none');
+    return;
+  }
+
+  const totalIn  = parsedRows.filter(r => r.change > 0).reduce((s,r) => s + r.change, 0);
+  const totalOut = parsedRows.filter(r => r.change < 0).reduce((s,r) => s + r.change, 0);
+  summary.textContent = `${parsedRows.length}件　入金 +${totalIn.toLocaleString()}円　利用 ${totalOut.toLocaleString()}円`;
+  copyBtn.classList.remove('d-none');
+
+  const rows = parsedRows.map(r => {
+    const changeStr = r.change != null
+      ? (r.change > 0 ? `+${r.change.toLocaleString()}` : r.change.toLocaleString()) : '';
+    const changeCls = r.change > 0 ? 'text-success' : r.change < 0 ? 'text-danger' : '';
+    const balanceStr = r.balance != null ? r.balance.toLocaleString() : '';
+    const bc = BADGE_CLASS[r.badge] || 'bg-secondary-subtle text-secondary-emphasis';
+    return `<tr>
+      <td class="text-muted font-monospace small">${r.date}</td>
+      <td class="copyable" title="クリックでコピー" data-copy="${r.content.replace(/"/g, '&quot;')}">
+        <span class="badge ${bc} me-2">${r.badge}</span>${r.content}
+      </td>
+      <td class="text-end font-monospace copyable" title="クリックでコピー" data-copy="${r.balance ?? ''}">${balanceStr}</td>
+      <td class="text-end font-monospace ${changeCls}">${changeStr}</td>
+    </tr>`;
+  }).join('');
+
+  result.innerHTML = `
+    <table class="table table-sm table-hover table-bordered">
+      <thead class="table-light">
+        <tr>
+          <th style="width:110px">日付</th>
+          <th>内容</th>
+          <th class="text-end" style="width:90px">残高</th>
+          <th class="text-end" style="width:100px">入金/利用額</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <p class="text-muted small">内容・残高のセルはクリックでコピーできます</p>`;
+
+  document.querySelectorAll('#result .copyable').forEach(el => {
+    el.addEventListener('click', () => copyText(el, el.dataset.copy));
+  });
+}
+
+function clearAll() {
+  document.getElementById('input').value = '';
+  document.getElementById('result').innerHTML = '';
+  document.getElementById('summary').textContent = '';
+  document.getElementById('copyBtn').classList.add('d-none');
+  parsedRows = [];
+}
+
+</script>
+</body>
+</html>
